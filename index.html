@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Participant QR Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool, calm and exact, used at a registration desk
+   IDEA a sheet of printed check-in stubs: every participant gets one tile with their code
+   PICTURE the live grid of QR tiles, filled from the uploaded list
+   COLOUR white ground, near-black ink, signal blue #0a5cff for actions, red #e6261f for duplicates; night #0e1116
+   TYPE Figtree 800 for titles + Figtree for text
+   LAYOUT laptop: settings column left, QR grid right, action bar sticky on top; phone: title, grid, settings */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#0e1116,#eef1f5);--mute:light-dark(#5b6472,#9aa4b2);--line:light-dark(#e3e6eb,#252b34);--panel:light-dark(#f5f7fa,#151a21);--blue:light-dark(#0a5cff,#4d8bff);--red:light-dark(#e6261f,#ff5a52);--tile:light-dark(#ffffff,#1a2029)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800;text-wrap:balance}
+h2{font-size:17px;margin:0 0 10px;font-weight:700}
+p{margin:0}
+.band{padding-inline:max(4vw,16px)}
+header.band{padding-block:28px 18px;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between;border-bottom:1px solid var(--line)}
+header p{color:var(--mute);max-width:60ch;margin-top:8px}
+.stats{display:flex;gap:28px}
+.stat b{display:block;font-size:30px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--mute)}
+.stat.bad b{color:var(--red)}
+.bar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding-block:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bar input{flex:1 1 220px}
+.main{display:grid;grid-template-columns:330px minmax(0,1fr);gap:28px;padding-block:24px 48px;align-items:start}
+aside{display:grid;gap:16px;position:sticky;top:84px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+label{display:block;font-size:14px;font-weight:500;margin:10px 0 4px}
+label.chk{display:flex;gap:8px;align-items:center;font-weight:400}
+input[type=search],input[type=text],select{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid color-mix(in srgb,var(--mute) 45%,transparent);border-radius:8px;padding:9px 11px;min-height:44px}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--blue)}
+input:focus-visible,select:focus-visible,button:focus-visible,.drop:focus-within{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;font-weight:700;border-radius:8px;border:1px solid transparent;min-height:44px;padding:0 16px;cursor:pointer;white-space:nowrap}
+.primary{background:var(--blue);color:#fff}
+.primary:hover{background:color-mix(in srgb,var(--blue) 85%,#000)}
+.primary:disabled{opacity:.5;cursor:default}
+.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.ghost:hover{border-color:var(--mute)}
+.link{background:none;border:0;color:var(--blue);padding:0;min-height:0;font-weight:500;text-decoration:underline;cursor:pointer}
+.drop{display:block;border:2px dashed color-mix(in srgb,var(--mute) 50%,transparent);border-radius:10px;padding:18px 14px;text-align:center;cursor:pointer;background:var(--bg);margin:0}
+.drop.over{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 8%,var(--bg))}
+.drop strong{display:block;font-size:16px}
+.drop span{font-size:13px;color:var(--mute)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.hint{font-size:13px;color:var(--mute);margin-top:8px}
+.file{font-size:14px;margin-top:10px;overflow-wrap:anywhere}
+.warn{background:color-mix(in srgb,var(--red) 10%,var(--bg));border:1px solid color-mix(in srgb,var(--red) 40%,transparent);color:var(--ink);border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:16px}
+.note{font-size:14px;color:var(--mute);margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:14px}
+.q{background:var(--tile);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.q.dup{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.qr{background:#fff;border-radius:6px;aspect-ratio:1;display:block;width:100%}
+.qr svg{display:block;width:100%;height:100%}
+.nm{font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.id{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.tx{font-size:13px;color:var(--mute);overflow-wrap:anywhere;border-top:1px solid var(--line);padding-top:6px}
+.badge{align-self:flex-start;font-size:13px;font-weight:700;color:var(--red)}
+.q button{margin-top:auto;width:100%;min-height:40px}
+.more{display:flex;justify-content:center;margin-top:20px}
+.empty{border:2px dashed var(--line);border-radius:12px;padding:48px 20px;text-align:center;color:var(--mute)}
+.prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden;flex-basis:100%;display:none}
+.prog i{display:block;height:100%;width:0;background:var(--blue);transition:width .15s}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:calc(100% - 32px)}
+.toast.on{opacity:1}
+footer{color:var(--mute);font-size:13px;padding-block:0 32px}
+@media (max-width:900px){.main{grid-template-columns:minmax(0,1fr)}aside{position:static;order:2}.stats{gap:20px}}
+@media (max-width:600px){.grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}.bar button{flex:1 1 auto}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div>
+    <h1>Participant QR codes</h1>
+    <p>Upload your participant list. Each person gets a QR code made from their ID and name. Everything runs in your browser and the list is never uploaded anywhere.</p>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="sTotal">0</b><span>participants</span></div>
+    <div class="stat"><b id="sUnique">0</b><span>unique codes</span></div>
+    <div class="stat bad" id="sDupBox" hidden><b id="sDup">0</b><span>duplicates</span></div>
+  </div>
+</header>
+
+<div class="bar band">
+  <input type="search" id="search" placeholder="Search by name or ID" aria-label="Search participants">
+  <button class="ghost" id="csvBtn" type="button">Export list (CSV)</button>
+  <button class="primary" id="zipBtn" type="button">Download all (ZIP)</button>
+  <div class="prog" id="prog"><i></i></div>
+</div>
+
+<div class="main band">
+  <aside>
+    <section class="card">
+      <h2>1. Participant list</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept=".csv,.xlsx,.xls,.ods,.tsv,.txt">
+        <strong>Choose a CSV or Excel file</strong>
+        <span>or drop it here (.csv, .xlsx, .xls)</span>
+      </label>
+      <div class="file" id="fileName"></div>
+      <label class="chk"><input type="checkbox" id="hasHeader" checked> First row contains column names</label>
+      <p class="hint">Need a starting point? <button class="link" id="tplBtn" type="button">Download a template CSV</button></p>
+    </section>
+
+    <section class="card">
+      <h2>2. Columns</h2>
+      <label for="idCol">ID column</label>
+      <select id="idCol"></select>
+      <label for="nameCol">Name column</label>
+      <select id="nameCol"></select>
+      <label for="fmt">QR content</label>
+      <select id="fmt">
+        <option value="labeled">ID: 1023 | Name: Jane Doe</option>
+        <option value="plain">1023 | Jane Doe</option>
+        <option value="id">ID only (falls back to name)</option>
+        <option value="name">Name only</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="rowFix"> Add row number to duplicate codes</label>
+    </section>
+
+    <section class="card">
+      <h2>3. Image settings</h2>
+      <div class="row2">
+        <div><label for="size">PNG size</label>
+          <select id="size"><option value="256">256 px</option><option value="512">512 px</option><option value="1024" selected>1024 px</option><option value="2048">2048 px</option></select></div>
+        <div><label for="ecc">Error correction</label>
+          <select id="ecc"><option value="L">Low (7%)</option><option value="M" selected>Medium (15%)</option><option value="Q">High (25%)</option><option value="H">Max (30%)</option></select></div>
+      </div>
+      <div class="row2">
+        <div><label for="margin">White border</label>
+          <select id="margin"><option value="1">Thin</option><option value="2">Small</option><option value="4" selected>Standard</option><option value="6">Wide</option></select></div>
+        <div><label for="naming">File names</label>
+          <select id="naming"><option value="idname">ID_Name.png</option><option value="id">ID.png</option><option value="name">Name.png</option><option value="row">Row number</option></select></div>
+      </div>
+      <p class="hint">Use higher error correction if the codes will be printed small or may get scratched.</p>
+    </section>
+  </aside>
+
+  <section aria-live="polite">
+    <div id="msg"></div>
+    <div class="grid" id="grid"></div>
+    <div class="more" id="more" hidden><button class="ghost" id="moreBtn" type="button">Show more</button></div>
+  </section>
+</div>
+
+<footer class="band">QR codes are plain text and work with any scanner app. Files are named after each participant so they're easy to match up.</footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="lib/qrcode.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script src="lib/xlsx.core.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PAGE = 120;
+const SAMPLE = [['ID','Name'],['P-1001','Amina Rahman'],['P-1002','Daniel Okafor'],['P-1003','Sofia Martínez'],['P-1004','Tanvir Hasan'],['P-1005','Mei Lin Chen'],['P-1006','Lucas Ferreira'],['P-1007','Priya Nair'],['P-1008','Jonas Becker']];
+
+let table = [];      // raw rows (arrays)
+let headers = [];    // column labels
+let people = [];     // {row, id, name, text, file, dup}
+let shown = PAGE;
+let isSample = true;
+let dl = null;       // claude.ai downloads namespace, when hosted there
+
+if (window.qrcode) qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+if (window.claude && typeof window.claude.use === 'function') {
+  window.claude.use('downloads').then(ns => { dl = ns; }).catch(() => {});
+}
+
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600); }
+
+async function save(name, blob) {
+  if (dl) {
+    try { await dl.save({ filename: name, data: blob }); return true; }
+    catch (e) { if (e && e.code !== 'declined') toast('Could not save ' + name); return false; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return true;
+}
+
+/* ---------- reading the list ---------- */
+function colLetter(i) { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+
+function setTable(rows) {
+  table = rows.map(r => r.map(c => (c == null ? '' : String(c).trim())));
+  while (table.length && table[table.length - 1].every(c => !c)) table.pop();
+  buildColumns();
+}
+
+function buildColumns() {
+  const width = Math.max(0, ...table.map(r => r.length));
+  const hasH = $('hasHeader').checked;
+  headers = Array.from({ length: width }, (_, i) => (hasH && table[0] && table[0][i]) ? table[0][i] : 'Column ' + colLetter(i));
+  const low = headers.map(h => h.toLowerCase());
+  const find = re => low.findIndex(h => re.test(h));
+  let idI = find(/^(id|participant[ _-]?id|reg(istration)?[ _.-]?(no|number|id)?|roll|ticket[ _-]?(no|id)?|code|serial|member[ _-]?id|student[ _-]?id|employee[ _-]?id)$/);
+  if (idI < 0) idI = find(/\bid\b|number|no\.?$/);
+  let nameI = find(/^(full[ _-]?)?name$/);
+  if (nameI < 0) nameI = find(/name/);
+  const first = find(/first[ _-]?name|given/), last = find(/last[ _-]?name|surname|family/);
+  const opts = ['<option value="">(none)</option>'].concat(headers.map((h, i) => `<option value="${i}">${esc(h)}</option>`));
+  $('idCol').innerHTML = opts.join('');
+  const nOpts = opts.slice();
+  if (first >= 0 && last >= 0) nOpts.splice(1, 0, `<option value="${first}+${last}">${esc(headers[first])} + ${esc(headers[last])}</option>`);
+  $('nameCol').innerHTML = nOpts.join('');
+  if (!hasH && width) { idI = width > 1 ? 0 : -1; nameI = width > 1 ? 1 : 0; }
+  $('idCol').value = idI >= 0 ? String(idI) : '';
+  $('nameCol').value = (first >= 0 && last >= 0 && (nameI === first || nameI === last || nameI < 0)) ? `${first}+${last}` : (nameI >= 0 ? String(nameI) : '');
+  if (!$('idCol').value && !$('nameCol').value && width) $('nameCol').value = '0';
+  rebuild();
+}
+
+function cell(r, sel) {
+  if (sel === '') return '';
+  return sel.split('+').map(i => r[+i] || '').filter(Boolean).join(' ');
+}
+
+function safe(s) { return s.normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '').replace(/\s+/g, '_').replace(/^\.+/, '').slice(0, 80); }
+
+function rebuild() {
+  const idS = $('idCol').value, nmS = $('nameCol').value, fmt = $('fmt').value, naming = $('naming').value;
+  const body = $('hasHeader').checked ? table.slice(1) : table;
+  const seen = new Map(), files = new Map();
+  people = [];
+  body.forEach((r, i) => {
+    const id = cell(r, idS), name = cell(r, nmS);
+    if (!id && !name) return;
+    let text;
+    if (fmt === 'labeled') text = [id && 'ID: ' + id, name && 'Name: ' + name].filter(Boolean).join(' | ');
+    else if (fmt === 'plain') text = [id, name].filter(Boolean).join(' | ');
+    else if (fmt === 'id') text = id || name;
+    else text = name || id;
+    const rowNo = i + 1 + ($('hasHeader').checked ? 1 : 0);
+    let base = naming === 'id' ? safe(id || name) : naming === 'name' ? safe(name || id) : naming === 'row' ? 'row_' + rowNo : safe([id, name].filter(Boolean).join('_'));
+    base = base || 'row_' + rowNo;
+    let f = base, k = 2;
+    while (files.has(f.toLowerCase())) f = base + '-' + k++;
+    files.set(f.toLowerCase(), 1);
+    seen.set(text, (seen.get(text) || 0) + 1);
+    people.push({ row: rowNo, id, name, text, file: f + '.png' });
+  });
+  if ($('rowFix').checked) people.forEach(p => { if (seen.get(p.text) > 1) p.text += ' | Row: ' + p.row; });
+  const seen2 = new Map(); people.forEach(p => seen2.set(p.text, (seen2.get(p.text) || 0) + 1));
+  people.forEach(p => { p.dup = seen2.get(p.text) > 1; });
+  shown = PAGE;
+  render();
+}
+
+/* ---------- drawing ---------- */
+function matrix(text) {
+  const q = qrcode(0, $('ecc').value);
+  q.addData(text, 'Byte'); q.make();
+  return q;
+}
+
+function svgFor(q) {
+  const n = q.getModuleCount(), m = 2, t = n + m * 2;
+  let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + m} ${y + m}h1v1h-1z`;
+  return `<svg viewBox="0 0 ${t} ${t}" shape-rendering="crispEdges" aria-hidden="true"><rect width="${t}" height="${t}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+
+function pngFor(text) {
+  const q = matrix(text), n = q.getModuleCount(), m = +$('margin').value, t = n + m * 2;
+  const cellPx = Math.max(1, Math.round(+$('size').value / t));
+  const c = document.createElement('canvas');
+  c.width = c.height = t * cellPx;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#000';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + m) * cellPx, (y + m) * cellPx, cellPx, cellPx);
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('PNG failed')), 'image/png'));
+}
+
+function filtered() {
+  const s = $('search').value.trim().toLowerCase();
+  return s ? people.filter(p => (p.id + ' ' + p.name).toLowerCase().includes(s)) : people;
+}
+
+function render() {
+  const dups = people.filter(p => p.dup).length;
+  const uniq = new Set(people.map(p => p.text)).size;
+  $('sTotal').textContent = people.length;
+  $('sUnique').textContent = uniq;
+  $('sDup').textContent = dups;
+  $('sDupBox').hidden = !dups;
+  $('zipBtn').disabled = !people.length;
+  $('csvBtn').disabled = !people.length;
+
+  let msg = '';
+  if (isSample) msg += '<p class="note">These 8 people are sample data. Upload your own file to replace them.</p>';
+  if (dups) msg += `<div class="warn"><strong>${dups} participants share a QR code with someone else.</strong> They're outlined in red. Choose an ID column, or tick <em>Add row number to duplicate codes</em>, so every code is unique.</div>`;
+  $('msg').innerHTML = msg;
+
+  const list = filtered();
+  if (!people.length) {
+    $('grid').innerHTML = '<div class="empty">No participants found. Check that the right columns are selected, or upload a different file.</div>';
+  } else if (!list.length) {
+    $('grid').innerHTML = '<div class="empty">No one matches that search.</div>';
+  } else {
+    $('grid').innerHTML = list.slice(0, shown).map(p => {
+      const idx = people.indexOf(p);
+      let svg;
+      try { svg = svgFor(matrix(p.text)); } catch (e) { svg = '<div class="empty">Too long for a QR code</div>'; }
+      return `<article class="q${p.dup ? ' dup' : ''}">
+        <div class="qr">${svg}</div>
+        <div><div class="nm">${esc(p.name || p.id)}</div>${p.name && p.id ? `<div class="id">${esc(p.id)}</div>` : ''}</div>
+        ${p.dup ? '<span class="badge">Duplicate code</span>' : ''}
+        <div class="tx">Scans as: ${esc(p.text)}</div>
+        <button class="ghost" type="button" data-i="${idx}">Download PNG</button>
+      </article>`;
+    }).join('');
+  }
+  $('more').hidden = list.length <= shown;
+  $('moreBtn').textContent = `Show more (${list.length - shown} left)`;
+}
+
+/* ---------- downloads ---------- */
+async function downloadOne(i, btn) {
+  const p = people[i]; if (!p) return;
+  btn.disabled = true;
+  try { const b = await pngFor(p.text); if (await save(p.file, b)) toast('Saved ' + p.file); }
+  catch (e) { toast('Could not make that QR code'); }
+  btn.disabled = false;
+}
+
+function csvText() {
+  const q = v => /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  return '﻿' + [['file', 'id', 'name', 'qr_text'].join(',')].concat(people.map(p => [p.file, p.id, p.name, p.text].map(q).join(','))).join('\r\n');
+}
+
+async function downloadZip() {
+  if (!people.length) return;
+  const btn = $('zipBtn'), bar = $('prog'), fill = bar.firstElementChild;
+  btn.disabled = true; bar.style.display = 'block'; fill.style.width = '0';
+  try {
+    const zip = new JSZip(), dir = zip.folder('qr-codes');
+    for (let i = 0; i < people.length; i++) {
+      dir.file(people[i].file, await pngFor(people[i].text));
+      if (i % 10 === 0) { fill.style.width = (i / people.length * 80) + '%'; btn.textContent = `Making ${i + 1} of ${people.length}…`; await new Promise(r => setTimeout(r)); }
+    }
+    zip.file('participants.csv', csvText());
+    btn.textContent = 'Zipping…';
+    const blob = await zip.generateAsync({ type: 'blob' }, m => { fill.style.width = (80 + m.percent * 0.2) + '%'; });
+    fill.style.width = '100%';
+    if (await save('participant-qr-codes.zip', blob)) toast(`Saved ${people.length} QR codes`);
+  } catch (e) { toast('Something went wrong while making the ZIP'); }
+  btn.textContent = 'Download all (ZIP)'; btn.disabled = false;
+  setTimeout(() => { bar.style.display = 'none'; }, 800);
+}
+
+/* ---------- file input ---------- */
+async function readFile(f) {
+  if (!f) return;
+  try {
+    const buf = await f.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array', raw: false, codepage: 65001 });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false, blankrows: false });
+    if (!rows.length) { toast('That file looks empty'); return; }
+    isSample = false;
+    $('search').value = '';
+    $('fileName').textContent = `${f.name}${wb.SheetNames.length > 1 ? ' (sheet "' + wb.SheetNames[0] + '")' : ''}`;
+    setTable(rows);
+    toast(`Loaded ${people.length} participants`);
+  } catch (e) { toast('Could not read that file. Try saving it as CSV.'); }
+}
+
+$('file').addEventListener('change', e => readFile(e.target.files[0]));
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => readFile(e.dataTransfer.files[0]));
+$('hasHeader').addEventListener('change', buildColumns);
+['idCol', 'nameCol', 'fmt', 'naming', 'rowFix'].forEach(id => $(id).addEventListener('change', rebuild));
+['ecc'].forEach(id => $(id).addEventListener('change', render));
+$('search').addEventListener('input', () => { shown = PAGE; render(); });
+$('moreBtn').addEventListener('click', () => { shown += PAGE; render(); });
+$('grid').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) downloadOne(+b.dataset.i, b); });
+$('zipBtn').addEventListener('click', downloadZip);
+$('csvBtn').addEventListener('click', () => save('participants-qr-list.csv', new Blob([csvText()], { type: 'text/csv' })));
+$('tplBtn').addEventListener('click', () => save('participants-template.csv', new Blob(['﻿ID,Name\r\nP-1001,Amina Rahman\r\nP-1002,Daniel Okafor\r\n'], { type: 'text/csv' })));
+
+if (!window.qrcode || !window.JSZip || !window.XLSX) {
+  $('msg').innerHTML = '<div class="warn">The QR libraries did not load. Make sure the <strong>lib</strong> folder is uploaded next to index.html.</div>';
+} else {
+  setTable(SAMPLE);
+}
+}
+</script>
+</body>
+</html>
